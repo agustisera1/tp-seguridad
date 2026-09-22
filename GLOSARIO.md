@@ -19,8 +19,9 @@ las direcciones están en `PLAN_FASES.md`.
 - **Configurar un dispositivo:** doble clic sobre él. Se abre una ventana con pestañas:
   - **Config:** configuración asistida por menús (IP, gateway, etc.) — la más fácil para PCs.
   - **CLI:** la consola de texto (para routers/switches/ASA) donde pegás comandos.
-  - **Desktop** (en PCs): tenés **IP Configuration**, **Web Browser**, **Command Prompt** (para
-    `ping`), etc.
+  - **Desktop** (en PCs y también en el Server): tenés **IP Configuration**, **Web Browser**,
+    **Command Prompt** (para `ping` y `ftp`), **Text Editor** (crear/guardar archivos de texto
+    dentro de ese equipo), etc.
   - **Services** (en el Server): activás/desactivás HTTP, HTTPS, FTP, DNS…
 - **Guardar:** `Ctrl+S`. El archivo queda como `.pkt`.
 - **Probar conectividad rápido:** el sobre/rayo del panel derecho (Add Simple PDU) manda un ping
@@ -128,6 +129,34 @@ que elige solo. Para hacerlo bien a mano:
 - **Puerto (TCP/UDP):** un número que identifica *qué servicio* va dentro de un paquete —
   443 = HTTPS, 80 = HTTP, 21 = FTP (control), 20 = FTP (datos), 22 = SSH. Las ACL lo usan
   (`eq 443`) para filtrar por servicio además de por IP.
+- **FTP (cómo se usa en la práctica):** el servicio para **mover archivos** entre una PC y el
+  server. Desde `Desktop → Command Prompt` de la PC: `ftp <IP>` abre la sesión y pide
+  usuario/contraseña; ya adentro, `dir` lista lo que hay en el server, `put <archivo>` **sube** un
+  archivo de la PC al server, `get <archivo>` lo **baja** del server a la PC, y `quit` cierra.
+  `put` y `get` solo funcionan con archivos que **ya existen** en el origen (en la PC para `put`,
+  en el server para `get`).
+- **Permisos de usuario FTP (R/W/D/N/L):** en el Server-PT cada usuario del FTP tiene cinco
+  permisos separados, que se ven como letras en la columna *Permission*: **R**ead (bajar, `get`),
+  **W**rite (subir, `put`), **D**elete (borrar), re**N**ame (renombrar) y **L**ist (listar, `dir`).
+  Son del **servidor**, no del router: si al usuario le falta la **R**, el `get` falla aunque la
+  ACL y el NAT estén perfectos (y si le falta la **L**, falla el `dir`).
+- **Modo activo vs. pasivo (FTP) — por qué el `dir`/`get` puede colgarse aunque el login entre:**
+  FTP usa **dos** conexiones separadas: una de **control** (puerto 21, donde viaja el
+  usuario/contraseña y los comandos) y otra de **datos** (donde viaja el listado de `dir` o el
+  contenido de `get`/`put`). El puerto de control es siempre el 21 — por eso el login puede andar
+  perfecto aunque el resto falle. El problema está en cómo se abre la conexión de **datos**:
+  - **Modo pasivo** (el que trae Packet Tracer por defecto — se ve como `(passive mode On)` al
+    conectar): el **cliente** abre la conexión de datos hacia un puerto **al azar** que el server
+    le indica en ese momento (no es el 20 ni ninguno fijo).
+  - **Modo activo:** es al revés — el **server** abre la conexión de datos hacia el cliente, desde
+    su puerto **20** (fijo).
+  Nuestras ACL (`ACL-ADMIN-IN`, `ACL-USUARIOS-IN`, `ACL-SISTEMAS-IN`, `ACL-OUTSIDE-IN`) solo dejan
+  pasar puertos **fijos y conocidos de antemano** (443, 21, 20 según el segmento) — un puerto al
+  azar del modo pasivo no está en esa lista, así que la ACL lo bloquea en silencio y el `dir` (o
+  el `get`/`put`) queda "colgado" hasta el timeout, **aunque el login haya entrado bien**. En modo
+  activo no pasa: la conexión de datos usa el puerto fijo 20, que sí está permitido. Es la misma
+  limitación que ya se había anotado en la Fase 3 (`EJECUCION.md`, Tarea 5) para el acceso de
+  Externos, y es esperable que aparezca también en Fase 4/6 al probar Admin y Sistemas.
 - **Mapeo de puertos en la Nube (Cloud-PT):** dentro de la Nube, `Config → Connections` (Frame
   Relay / DSL / Cable) sirve para *traducir* un puerto de tecnología WAN (Modem, Coaxial, Serial)
   hacia un puerto Ethernet — nunca para unir dos puertos Ethernet entre sí directamente. Por eso
@@ -227,6 +256,10 @@ Comandos de verificación (para revisiones):
   para ver dónde se corta.
 - **Navegador (Desktop → Web Browser):** para probar HTTP/HTTPS contra el server (`http://IP`,
   `https://IP`).
+- **Cliente FTP (Desktop → Command Prompt → `ftp <IP>`):** para probar subida (`put`) y bajada
+  (`get`) contra el server. Si el **login entra**, quiere decir que el router (ACL + NAT) ya te
+  dejó pasar: lo que falle de ahí en adelante es del **servidor** (permisos del usuario o nombre
+  de archivo inexistente).
 - **Simulation mode** (esquina inferior derecha): reproduce el viaje de los paquetes paso a paso;
   sirve para *ver* dónde una ACL bloquea algo.
 
