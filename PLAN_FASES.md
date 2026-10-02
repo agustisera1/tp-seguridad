@@ -18,7 +18,7 @@ Ejecución **guiada y asistida** (el usuario está aprendiendo Packet Tracer y l
   qué puerto) y (b) **configuración CLI lista para copiar/pegar**, comentada.
 - El usuario cablea/configura en el programa y **pide revisiones**; se valida el objetivo de la
   fase antes de avanzar.
-- Material de apoyo: **`GLOSARIO.md`** (componentes + conceptos + CLI básico).
+- Material de apoyo: **`GUIA_ESTUDIO_COMANDOS.pdf`** (todos los comandos del TP explicados).
 
 ## Alineación con la consigna (evitar "entregar de más")
 
@@ -43,7 +43,8 @@ con la consigna. Se marca lo que la cátedra **no pide**:
 2. **Perímetro + inter-VLAN — MIGRACIÓN CONFIRMADA:** la ASA 5505 se **reemplaza por el Router
    Cisco 4331** para este rol (la consigna los da como equivalentes: "1 Router Cisco 4331 /
    Firewall ASA"). Motivo, matemática de la limitante de licencia y el tradeoff router-vs-firewall:
-   ver **`FIREWALL_LICENSE_ISSUE.md`**. Pasos GUI+CLI de la migración: `EJECUCION.md` (Fase 2).
+   ver la aclaración al pie del **`README.md`**. Pasos GUI+CLI de la migración: `INSTRUCTIVO.md`
+   (Fase 2).
 
 ## Topología e inventario objetivo (según la imagen de la consigna)
 
@@ -89,7 +90,7 @@ direccionamiento oficial del TP.)*
 
 El Router 4331 (IOS) no tiene security-levels: no hay default-deny implícito entre interfaces
 como en la ASA. Todo el control de acceso entre segmentos se implementa a pulso con **ACLs
-extendidas por interfaz** en Fase 4 — ver tradeoff en `FIREWALL_LICENSE_ISSUE.md`.
+extendidas por interfaz** en Fase 4 — ver la aclaración al pie del `README.md`.
 
 ## Matriz de ACLs (consigna 4 — mínimo privilegio, destino = WEB-SERVER salvo aclaración)
 
@@ -128,12 +129,13 @@ se valida el "estado al terminar" antes de pasar a la siguiente.
 - PC-EXT conectado vía la Nube Internet a un 2do puerto de Router ISP (red de prueba
   `100.100.100.0/30`, ver nota en el Plan de direccionamiento).
 - Router 4331: ruta por defecto hacia Router ISP.
-- **NAT estático** (con `interface Gi0/0/2` como IP pública) para publicar el WEB-SERVER —
-  puertos 443 (HTTPS) y 20/21 (FTP).
+- **NAT estático uno a uno** (`200.10.10.2` ↔ `192.168.40.10`) para publicar el WEB-SERVER.
+  Primero se hizo por puerto (443, 21 y 20), pero en Packet Tracer el FTP desde Internet se
+  colgaba; se cambió a uno a uno en Fase 6. Los puertos los sigue limitando la ACL de `outside`.
 - ACL de entrada en `outside` permitiendo Internet→DMZ solo HTTPS/FTP (resto denegado).
 - *(Opcional, no incluido)* PAT para navegación interna→Internet.
 - **Estado al terminar:** PC-EXT llega al server publicado por HTTPS y FTP; HTTP y el resto
-  quedan bloqueados. Instructivo completo en `EJECUCION.md`.
+  quedan bloqueados. Instructivo completo en `INSTRUCTIVO.md`.
 
 ### Fase 4 — Políticas de seguridad / ACLs con mínimo privilegio  *(consigna 4)*
 - Implementar la matriz de ACLs completa por segmento.
@@ -150,23 +152,30 @@ se valida el "estado al terminar" antes de pasar a la siguiente.
 - **Estado al terminar:** análisis redactado, listo para volcarse al informe de Fase 6.
 
 **Cierre:** análisis completo en `ANALISIS_SEGURIDAD.md` — se proponen **IDS/IPS** (en línea entre
-el router del firewall y SW-DMZ, cubre que las ACLs no inspeccionan contenido) y **servidor de
-Syslog centralizado** (en VLAN 20 Sistemas, cubre que hoy no hay registro histórico de lo permitido
-o bloqueado). **Fase 5 completa.**
+el router del firewall y SW-DMZ, cubre que las ACLs no inspeccionan contenido) y un **firewall
+dedicado con inspección de estado (stateful)** (entre el Router ISP y la red, cubre que las ACLs no
+tienen estado). Las dos propuestas salen del material de la cátedra. **Fase 5 completa.**
 
 ### Fase 6 — Pruebas finales, evidencia y entrega
 - Batería de pruebas **end-to-end** con capturas (accesos permitidos/bloqueados) sobre todo lo
   construido en Fases 1-4: conectividad interna, inter-VLAN, DMZ, matriz de ACLs por segmento y
   acceso de Externos.
-- Producir **informe PDF** (capturas + el análisis de Fase 5) + `RESOLUCION.pkt` final; comprimir
-  en `.zip` (`TP1_SSI_ApellidoNombre.zip`) y enviar por correo según la consigna.
-- **Estado al terminar:** entrega lista para enviar.
+- **Corrección de consigna 2 (hecha):** IP de gestión + default gateway en SW-LAN
+  (`192.168.20.2`, VLAN 20) y SW-DMZ (`192.168.40.2`, VLAN 1). Se había omitido en Fase 1 y quedó
+  agregada como Tarea 6 de esa fase en `INSTRUCTIVO.md`.
+- Producir **informe PDF** (portada, topología con aclaraciones ASA→4331 y PC-EXT,
+  direccionamiento, inter-VLAN, ACLs + pruebas, análisis de Fase 5) + `RESOLUCION.pkt` final
+  (`write memory` en todos los equipos de red); comprimir en `TP1_SSI_TiseraAgustin.zip` y
+  enviar a `lancionimarianoutn@gmail.com`, asunto `TP1_SSI_TiseraAgustin`, **antes del 02/10/2026**.
+- Instructivo: **`INSTRUCTIVO.md`**, sección "Instructivo Fase 6" (pruebas, capturas, informe y
+  entrega). Las capturas están en `capturas/`.
+- **Estado al terminar:** entrega enviada.
 
 ## Riesgos / puntos a resolver durante la ejecución
-- **ASA 5505 licencia Base (RESUELTO):** migración a Router 4331. Detalle y tradeoff en
-  `FIREWALL_LICENSE_ISSUE.md`.
-- **SSH al WEB-SERVER:** el Server-PT no ofrece SSH nativo; se decide en Fase 4 si se permite
-  igual a nivel ACL o se representa contra un dispositivo de red en la DMZ.
+- **ASA 5505 licencia Base (RESUELTO):** migración a Router 4331. Detalle y tradeoff en la
+  aclaración al pie del `README.md`.
+- **SSH al WEB-SERVER (RESUELTO):** el Server-PT no ofrece SSH nativo; se permite a nivel ACL
+  (`eq 22` en `ACL-SISTEMAS-IN`) y se documenta en el informe como limitación del simulador.
 - **"Externos":** requiere NAT estático (sintaxis `ip nat` de IOS en vez de la de ASA) + ACL en
   outside; validado con PC-EXT en Fase 3.
 
@@ -176,21 +185,21 @@ matriz de accesos por segmento (permitidos y bloqueados) con capturas, más cone
 inter-VLAN, DMZ y acceso de Externos funcionando.
 
 ## Estado y próximos pasos
-- [x] Plan y documentación (este archivo + `GLOSARIO.md`).
+- [x] Plan y documentación (este archivo + `INSTRUCTIVO.md`).
 - [x] **Fase 1** — completa (topología, IPs, VLANs/trunk en SW-LAN). **Errata:** la Tarea 4 (ASA
       `outside`/`dmz`) queda superada por la migración a Router 4331 — se rehace al arrancar
-      Fase 2, ver `EJECUCION.md`.
+      Fase 2, ver `INSTRUCTIVO.md`. La IP de gestión de los switches se agregó en Fase 6.
 - [x] **Fase 2** — completa (migración ASA→4331, `outside`/`dmz`/subinterfaces VLAN10/20/30,
-      trunk SW-LAN confirmado, ping de gateway e inter-VLAN OK). Detalle en `EJECUCION.md`.
+      trunk SW-LAN confirmado, ping de gateway e inter-VLAN OK). Detalle en `INSTRUCTIVO.md`.
 - [x] **Fase 3** — completa (PC-EXT llega vía DSL-Modem-PT + Nube a Router ISP; ruta por defecto,
       NAT estático y ACL de entrada en el Router 4331; servicios activados en WEB-SERVER). Detalle
-      y troubleshooting en `EJECUCION.md`.
+      y troubleshooting en `INSTRUCTIVO.md`.
 - [x] **Fase 4** — completa (4 ACLs extendidas nombradas en el Router 4331: `ACL-ADMIN-IN`,
       `ACL-USUARIOS-IN`, `ACL-SISTEMAS-IN` sobre las subinterfaces VLAN10/20/30, más
       `ACL-OUTSIDE-IN` de Fase 3; matriz de mínimo privilegio verificada con batería de 15 pruebas
       permitido/bloqueado). Troubleshooting de tráfico de vuelta Sistemas↔Admin/Usuarios (ACL sin
-      estado) y detalle completo en `EJECUCION.md`.
-- [x] **Fase 5** — completa (análisis escrito en `ANALISIS_SEGURIDAD.md`: IDS/IPS + servidor de
-      Syslog centralizado, ubicación y justificación técnica contra esta topología).
-- [ ] **Fase 6** — batería de pruebas end-to-end + capturas + informe PDF + `RESOLUCION.pkt` final
-      + `.zip` de entrega.
+      estado) y detalle completo en `INSTRUCTIVO.md`.
+- [x] **Fase 5** — completa (análisis escrito en `ANALISIS_SEGURIDAD.md`: IDS/IPS + firewall
+      stateful, ubicación y justificación técnica contra esta topología).
+- [x] **Fase 6** — pruebas end-to-end con capturas, informe PDF (documento de Claude exportado) y
+      `RESOLUCION.pkt` final guardado. Pendiente solo armar el `.zip` y enviarlo.

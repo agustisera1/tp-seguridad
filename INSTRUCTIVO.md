@@ -1,7 +1,17 @@
-# Bitácora de ejecución — TP1 Seguridad
+# Instructivo — TP1 Seguridad
 
-Registro paso a paso (GUI + CLI) de lo que se va configurando en `RESOLUCION.pkt`, fase por fase.
-Es el "cómo, en orden" — complementa a `PLAN_FASES.md` (que es el "qué, y en qué fase").
+Paso a paso (GUI + CLI) de todo lo que se configuró en `RESOLUCION.pkt`, fase por fase, más las
+pruebas, el armado del informe y la entrega. Es el "cómo, en orden"; el "qué y por qué" está en
+`PLAN_FASES.md`.
+
+| Fase | Contenido |
+|---|---|
+| Instructivo Fase 1 | Topología, IPs, VLANs, trunk, IP de gestión de los switches |
+| Instructivo Fase 2 | Router 4331 + inter-VLAN (router-on-a-stick) |
+| Instructivo Fase 3 | PC-EXT, ruta por defecto, NAT y ACL de `outside` |
+| Instructivo Fase 4 | ACLs con mínimo privilegio por VLAN |
+| Instructivo Fase 5 | Análisis escrito (consigna 5) |
+| Instructivo Fase 6 | Pruebas con capturas, informe PDF y entrega |
 
 ## Formato de cada tarea
 
@@ -28,11 +38,15 @@ Esta técnica se repite en todas las fases: siempre verificá el puerto real ant
 
 ---
 
-## Fase 1 — Topología física + direccionamiento base
+## Instructivo Fase 1 — Topología física + direccionamiento base
 
 **Objetivo de la fase** (`PLAN_FASES.md`): topología cableada, IP/máscara/gateway en todos los
 hosts, VLANs 10/20/30 + trunk en SW-LAN, puerto de acceso en SW-DMZ.
 **Estado al cierre:** enlaces up; ping dentro de cada segmento donde ya existe un gateway configurado.
+
+**Aviso:** en Fase 1 el equipo perimetral todavía era la ASA 5505. En el diseño final ese rol lo
+cumple el router del firewall (R-PERIMETRO, Router 4331, ver Fase 2): donde abajo dice "ASA",
+pensá en ese router. La Tarea 4 quedó superada y la Tarea 6 se agregó en la revisión final.
 
 **Nota de alcance (decisión tomada en esta sesión):** las interfaces internas de la ASA que van a
 ser gateway de VLAN 10/20/30 dependen de si el trunk ASA↔SW-LAN funciona en este modelo — ese es
@@ -44,8 +58,9 @@ todavía** — se validan al cerrar Fase 2.
 - [x] Tarea 1 — WEB-SERVER: IP fija en la DMZ
 - [x] Tarea 2 — SW-DMZ: puertos de acceso (WEB-SERVER y enlace a la ASA)
 - [x] Tarea 3 — Router ISP: IP en la interfaz hacia la ASA
-- [x] Tarea 4 — ASA 5505: interfaces `outside` y `dmz`
+- [x] Tarea 4 — ASA 5505: interfaces `outside` y `dmz` *(superada por Fase 2)*
 - [x] Tarea 5 — SW-LAN: VLANs 10/20/30 + puertos de acceso + trunk hacia la ASA
+- [x] Tarea 6 — SW-LAN y SW-DMZ: IP de gestión *(agregada en la revisión final)*
 - [x] Verificación de cierre de Fase 1
 
 ### Tarea 1 — WEB-SERVER: IP fija en la DMZ
@@ -134,94 +149,13 @@ write memory
 
 **Verificación:** `show ip interface brief` → la interfaz debe figurar `up / up` con esa IP.
 
-### Tarea 4 — ASA 5505: interfaces `outside` y `dmz`
+### Tarea 4 — ASA 5505: interfaces `outside` y `dmz` *(superada)*
 
-**Objetivo:** configurar las dos interfaces de la ASA que no dependen del trunk: `outside` (hacia
-Router ISP) y `dmz` (hacia SW-DMZ).
-**Para qué:** son el perímetro de la red — todo lo que entra o sale por Internet, y todo lo que
-llega al WEB-SERVER, pasa por acá. La ASA 5505 asigna `security-level` a cada interfaz (0–100,
-más alto = más confiable) y por defecto solo deja pasar tráfico de mayor a menor nivel.
-
-**Cómo son las interfaces en una ASA 5505 (a diferencia de un router):** las bocas físicas
-(`Ethernet0/0`, `Ethernet0/1`...) son puertos de switch, no interfaces ruteadas directamente. La
-IP, el `nameif` y el `security-level` se configuran sobre una interfaz lógica `Vlan<N>` interna de
-la ASA; después la boca física se asigna a esa VLAN con `switchport access vlan <N>`. Es un
-concepto nuevo pero se usa igual en toda la ASA 5505.
-
-**Pasos (CLI, doble clic en ASA → CLI):**
-```
-enable
-configure terminal
-hostname ASA
-
-! ---- outside: hacia el Router ISP / Internet ----
-interface Vlan2
- nameif outside
- security-level 0
- ip address 200.10.10.2 255.255.255.252
- no shutdown
-exit
-
-! Reemplazá Ethernet0/0 por el puerto real conectado al Router ISP
-interface Ethernet0/0
- switchport access vlan 2
- no shutdown
-exit
-
-! ---- dmz: hacia el SW-DMZ / WEB-SERVER ----
-interface Vlan3
- nameif dmz
- security-level 50
- ip address 192.168.40.1 255.255.255.0
- no shutdown
-exit
-
-! Reemplazá Ethernet0/1 por el puerto real conectado a SW-DMZ
-interface Ethernet0/1
- switchport access vlan 3
- no shutdown
-exit
-
-end
-write memory
-```
-- `security-level 0` en `outside`: la interfaz menos confiable (así es Internet).
-- `security-level 50` en `dmz`: confianza intermedia — más que Internet, menos que la LAN interna
-  (que va a quedar en 100 cuando configuremos VLAN 10/20/30 en Fase 2).
-- Las VLANs internas 10/20/30 (interfaz `inside`) **no se tocan hoy** — quedan para la Fase 2, ver
-  la nota de alcance al principio de esta sección.
-
-**Verificación:**
-- `show interface ip brief` (o `show nameif`) en la ASA: `outside` y `dmz` deben figurar `up` con
-  sus IPs.
-- Desde Router ISP: `ping 200.10.10.2` → debe responder.
-- Desde la ASA: `ping outside 200.10.10.1` y `ping dmz 192.168.40.10` → deben responder (el nombre
-  de interfaz después de `ping` le indica a la ASA por dónde salir, útil cuando hay varias).
-
-**Troubleshooting real (apareció en ejecución):** al configurar `dmz` puede saltar
-`ERROR: This license does not allow configuring more than 2 interfaces with nameif...`. Causa: la
-licencia **Base** de la ASA 5505 solo permite 2 interfaces `nameif` completas (+ 1 restringida con
-`no forward`), y la ASA trae de fábrica `Vlan1` con `nameif inside` ya cargado — sumado a `outside`
-ya configurada, `dmz` sería la 3ra y choca con el límite. Solución aplicada: liberar el `inside` de
-fábrica (no lo usamos, las VLANs internas van en Fase 2) antes de terminar `dmz`:
-```
-interface Vlan1
- no nameif
- no ip address
-exit
-```
-Después sí, retomar `interface Vlan3` con `nameif dmz` normalmente.
-
-**Aviso a futuro:** esto es el mismo checkpoint de contingencia de `PLAN_FASES.md` (Fase 2) pero
-manifestado antes: con `outside` + `dmz` + 3 VLANs internas nombradas serían 5 interfaces
-`nameif`, y la licencia Base tiene tope ~3 (2 libres + 1 restringida). En Fase 2 vamos a tener que
-decidir el pivot (switch L3 / router interno para inter-VLAN) que el plan ya preveía.
-
-**Ojo con un atajo que no funciona:** poner `security-level` e `ip address` en Vlan3 sin `nameif`
-"parece" andar (no tira error, y `show interface ip brief` muestra la IP con estado `up/up`), pero
-la interfaz **no reenvía tráfico** sin nombre — el ping daba 0% de éxito. `nameif` es obligatorio,
-no se puede saltear. Confirmado y resuelto: se liberó `Vlan1` (`no nameif` + `no ip address`) y
-recién ahí `interface Vlan3 → nameif dmz` quedó realmente operativa (ping a WEB-SERVER OK).
+Esta tarea configuraba `outside` (`200.10.10.2/30`) y `dmz` (`192.168.40.1/24`) en la ASA 5505.
+Al configurar `dmz` apareció el límite de licencia de la ASA (`This license does not allow
+configuring more than 2 interfaces with nameif`), que terminó en la migración al Router 4331. Esas
+dos interfaces se reconfiguran en la Fase 2 sobre el router. Detalle del problema: aclaración al
+pie del `README.md`.
 
 ### Tarea 5 — SW-LAN: VLANs 10/20/30 + puertos de acceso + trunk hacia la ASA
 
@@ -302,6 +236,52 @@ justo donde está el checkpoint de "¿esta ASA soporta trunk?".
 - `show vlan brief` → los 3 puertos de PC deben figurar cada uno en su VLAN.
 - `show interfaces trunk` → el puerto hacia la ASA debe figurar como trunk, VLANs permitidas 10,20,30.
 
+### Tarea 6 — SW-LAN y SW-DMZ: IP de gestión
+
+**Objetivo:** darle IP, máscara y gateway a los dos switches.
+**Para qué:** la consigna 2 pide IP *"a todos los equipos inclusive a los dispositivos de red"*.
+Un switch no necesita IP para pasar tráfico, pero sí para que se le pueda "hablar" (administrarlo,
+hacerle ping). Esa IP va en una interfaz virtual de VLAN (`interface Vlan<N>`), no en un puerto.
+
+**SW-LAN** (doble clic → CLI). La IP va en la VLAN 20 (Sistemas), el segmento técnico de la red:
+```
+enable
+configure terminal
+
+interface Vlan20
+ ip address 192.168.20.2 255.255.255.0
+ no shutdown
+exit
+
+! "Puerta de salida" del switch para hablar con otras redes
+ip default-gateway 192.168.20.1
+
+end
+write memory
+```
+
+**SW-DMZ** (doble clic → CLI). Todos sus puertos están en la VLAN 1, así que va ahí:
+```
+enable
+configure terminal
+
+interface Vlan1
+ ip address 192.168.40.2 255.255.255.0
+ no shutdown
+exit
+
+ip default-gateway 192.168.40.1
+
+end
+write memory
+```
+
+**Verificación:**
+- En SW-LAN: `ping 192.168.20.10` (PC-SIS1) → responde. Si probás `ping 192.168.20.1` (el
+  gateway), **falla y está bien**: con las ACLs de Fase 4, `ACL-SISTEMAS-IN` no deja tráfico hacia
+  el router en sí. Pasa lo mismo desde PC-SIS1.
+- En SW-DMZ: `ping 192.168.40.1` y `ping 192.168.40.10` → responden los dos.
+
 ### Verificación de cierre de Fase 1
 
 Con las 5 tareas hechas, este es el chequeo completo:
@@ -333,14 +313,14 @@ sigue vigente sin cambios — no hace falta tocarlas.
 
 ---
 
-## Fase 2 — Migración a Router 4331 + Inter-VLAN
+## Instructivo Fase 2 — Migración a Router 4331 + Inter-VLAN
 
 **Objetivo de la fase** (`PLAN_FASES.md`): reemplazar la ASA 5505 por el Router Cisco 4331 en el
 rol de perímetro, y dejar las 3 VLANs internas con su propio gateway (inter-VLAN real).
 **Estado al cierre:** las VLANs se pingean entre sí y alcanzan la DMZ; el enlace WAN sigue up.
 
-**Motivo de la migración (por qué ya no es una ASA):** ver `FIREWALL_LICENSE_ISSUE.md` — límite de
-licencia de la ASA 5505 y el tradeoff router-vs-firewall dedicado.
+**Motivo de la migración (por qué ya no es una ASA):** ver la aclaración al pie del `README.md`
+(límite de licencia de la ASA 5505 y diferencias entre router con ACLs y firewall dedicado).
 
 - [x] Tarea 2 — Reemplazar la ASA 5505 por el Router 4331 en el lienzo (GUI)
 - [x] Tarea 3 — Router 4331: interfaces `outside`, `dmz` y subinterfaces VLAN10/20/30 (CLI)
@@ -461,7 +441,7 @@ el enlace WAN sigue up y el 4331 alcanza el WEB-SERVER por `dmz`. **Fase 2 compl
 
 ---
 
-## Fase 3 — Salida a Internet y publicación de DMZ
+## Instructivo Fase 3 — Salida a Internet y publicación de DMZ
 
 **Objetivo de la fase** (`PLAN_FASES.md`): que un cliente "Externo" (fuera de la organización)
 pueda llegar al WEB-SERVER publicado, solo por HTTPS y FTP (consigna punto 4, fila "Externos").
@@ -601,7 +581,8 @@ network 0.0.0.0`. **Tarea 4 cerrada.**
 ### Tarea 5 — Router 4331: NAT estático del WEB-SERVER (CLI)
 
 **Objetivo:** publicar `192.168.40.10` (privada, no alcanzable desde afuera) usando la IP pública
-del propio 4331 (`200.10.10.2`), solo en los puertos de HTTPS y FTP.
+del propio 4331 (`200.10.10.2`). Qué puertos pueden entrar (solo HTTPS y FTP) lo limita la ACL
+de la Tarea 6.
 **Para qué:** es el mecanismo que le permite a "Externos" llegar al server sin que la organización
 tenga que exponer su red privada directamente a Internet — el punto 4 de la consigna, fila
 "Externos".
@@ -620,10 +601,9 @@ interface GigabitEthernet0/0/2
  ip nat outside
 exit
 
-! NAT estático: puerto 443 (HTTPS) y 20/21 (FTP) del propio 200.10.10.2 apuntan al WEB-SERVER
-ip nat inside source static tcp 192.168.40.10 443 200.10.10.2 443
-ip nat inside source static tcp 192.168.40.10 21 200.10.10.2 21
-ip nat inside source static tcp 192.168.40.10 20 200.10.10.2 20
+! NAT estático uno a uno: la IP pública 200.10.10.2 apunta al WEB-SERVER
+! (qué puertos pueden entrar lo decide ACL-OUTSIDE-IN, Tarea 6)
+ip nat inside source static 192.168.40.10 200.10.10.2
 
 end
 write memory
@@ -634,22 +614,29 @@ write memory
   donde se llega al WEB-SERVER) y `outside` — no hace falta marcar las VLANs 10/20/30 porque esta
   regla de NAT no las involucra (eso sería para que las PCs naveguen a Internet, que es opcional y
   no lo estamos haciendo).
-- `ip nat inside source static tcp <IP privada> <puerto> <IP pública> <puerto>`: la IP pública va
-  escrita a mano (`200.10.10.2`). *(Nota: la sintaxis real de Cisco IOS admite reemplazar la IP
+- `ip nat inside source static <IP privada> <IP pública>`: todo lo que llegue a la IP pública se
+  traduce a la IP privada del WEB-SERVER. La IP pública va escrita a mano (`200.10.10.2`). *(Nota: la sintaxis real de Cisco IOS admite reemplazar la IP
   pública por `interface GigabitEthernet0/0/2` para que tome automáticamente la IP vigente de esa
   interfaz — pero el IOS simulado de Packet Tracer no la soporta, tira `Invalid input`. Por eso acá
   va la IP fija; si algún día cambiara la IP de `outside` habría que actualizar esta regla a mano.)*
-- Puertos usados: `443` = HTTPS, `21` = FTP (canal de control), `20` = FTP (canal de datos, modo
-  activo). Si al final probás FTP y falla solo la transferencia del archivo (el login sí entra), es
-  la limitación de "sin inspección de protocolo" que ya vimos en `FIREWALL_LICENSE_ISSUE.md` — un
+- **Por qué uno a uno y no por puerto (cambio hecho en Fase 6):** la primera versión publicaba solo
+  los puertos 443, 21 y 20 (`ip nat inside source static tcp 192.168.40.10 443 200.10.10.2 443`, y
+  lo mismo para 21 y 20). Con eso PC-EXT entraba al FTP pero `dir` y `put` se colgaban: Packet
+  Tracer armaba mal la traducción del canal de datos. Con NAT uno a uno funciona, y la seguridad
+  no cambia porque `ACL-OUTSIDE-IN` sigue dejando entrar solo 443, 21 y 20. Para pasar de una a
+  otra: `no` delante de cada regla vieja, la regla nueva y `clear ip nat translation *`.
+- Puertos que usa el servicio: `443` = HTTPS, `21` = FTP (canal de control), `20` = FTP (canal de
+  datos, modo activo). Si al final probás FTP y falla solo la transferencia del archivo (el login sí entra), es
+  la limitación de "sin inspección de protocolo": un
   router con ACLs no entiende los puertos dinámicos que negocia el modo pasivo de FTP. Si pasa,
   probá el cliente FTP en modo activo, o avisame y lo vemos juntos.
 
-**Verificación:** `show ip nat translations` (después de generar tráfico desde PC-EXT en la
-Verificación de cierre) → deben aparecer las traducciones `200.10.10.2:443 ↔ 192.168.40.10:443`, etc.
+**Verificación:** `show ip nat translations` → la primera fila es la traducción estática
+`200.10.10.2 ↔ 192.168.40.10`; con tráfico de PC-EXT aparecen además las sesiones con la IP y el
+puerto del cliente.
 
-**Confirmado:** `show ip nat translations` muestra las 3 traducciones (`20`, `21`, `443`) apuntando
-a `192.168.40.10`. **Tarea 5 cerrada.**
+**Confirmado:** traducción estática presente y sesiones FTP de PC-EXT traducidas (captura R-2 del
+informe). **Tarea 5 cerrada.**
 
 ### Tarea 6 — Router 4331: ACL de entrada en `outside` (CLI)
 
@@ -708,8 +695,9 @@ usuario con permiso de escritura.
 **Pasos:** doble clic en **WEB-SERVER** → pestaña **Services**:
 1. **HTTP:** confirmá que el servicio esté **On** (y si aparece un toggle separado de HTTPS,
    activalo también).
-2. **FTP:** activalo (**On**). Agregá un usuario nuevo, por ejemplo `externo` / `externo123`, con
-   los permisos **Write** y **Read** tildados (sin Write no va a poder subir nada).
+2. **FTP:** activalo (**On**). Agregá el usuario `externo` / `externo123` con los permisos
+   **Write**, **Read** y **List** tildados (sin Write no puede subir; sin List falla `dir`). Es el
+   usuario que se usó en todas las pruebas de FTP.
 
 ### Verificación de cierre de Fase 3
 
@@ -728,11 +716,11 @@ bloqueado) — convendría sacarle screenshot a esa y a la de HTTPS/FTP exitosos
 **Confirmado (2026-09-15):** Tareas 1-7 hechas y verificadas paso a paso durante la sesión (NAT y
 ACL con salida real chequeada — ver Tareas 5 y 6). El usuario confirmó que el resto de la batería
 de esta tabla también pasó; las capturas/logs puntuales de cada fila se van a tomar todos juntos
-más adelante (para el informe final de Fase 5), no hace falta repetirlos ahora. **Fase 3 completa.**
+más adelante (para el informe final de Fase 6), no hace falta repetirlos ahora. **Fase 3 completa.**
 
 ---
 
-## Fase 4 — Políticas de seguridad / ACLs con mínimo privilegio
+## Instructivo Fase 4 — Políticas de seguridad / ACLs con mínimo privilegio
 
 **Objetivo de la fase** (`PLAN_FASES.md`): aplicar la matriz completa de ACLs por segmento
 (Administración, Sistemas, Usuarios) contra el WEB-SERVER, con **mínimo privilegio** — cada
@@ -753,9 +741,8 @@ segmento solo puede usar los servicios que le corresponden, todo lo demás queda
 Packet Tracer no ofrece servidor SSH real, así que la regla "Sistemas → SSH" no se puede probar
 *funcionalmente* contra el WEB-SERVER. Se resuelve **a nivel ACL únicamente**: se agrega el
 `permit` para el puerto 22 (queda la regla correcta y demostrable con `show access-lists`), sin
-agregar hardware nuevo a la topología — no lo pide la consigna y ya hay una nota en la memoria del
-proyecto para no sumar dispositivos fuera de lo pedido. Esto se va a aclarar en el informe final
-(Fase 5) como limitación conocida del simulador, no de la configuración.
+agregar hardware nuevo a la topología, porque no lo pide la consigna. Esto se va a aclarar en el informe final
+(Fase 6) como limitación conocida del simulador, no de la configuración.
 
 **Consecuencia esperada (a propósito):** después de esta fase, Administración y Usuarios **dejan
 de poder pingear ni acceder a nada fuera de HTTPS/FTP contra el WEB-SERVER** — ni siquiera a su
@@ -815,7 +802,7 @@ exit
 end
 write memory
 ```
-- `192.168.10.0 0.0.0.255`: red de origen + **máscara wildcard** (ver `GLOSARIO.md`) — significa
+- `192.168.10.0 0.0.0.255`: red de origen + **máscara wildcard** (la máscara "invertida" de las ACLs) — significa
   "cualquier host de la red 192.168.10.0/24", no una IP puntual.
 - `host 192.168.40.10`: destino puntual, siempre el WEB-SERVER (única IP de la DMZ).
 - Puertos: `443` HTTPS, `80` HTTP, `21`/`20` FTP (control/datos, mismo criterio que Fase 3), `22`
@@ -874,7 +861,7 @@ estado, permitir la ida de un lado no alcanza para que vuelva la respuesta del o
 
 **Solución aplicada:** agregar en `ACL-ADMIN-IN` y `ACL-USUARIOS-IN` una regla de **solo vuelta**
 hacia la red de Sistemas, usando `established` (TCP) y el tipo de mensaje `echo-reply` (ICMP) — ver
-`GLOSARIO.md`. Deja pasar la respuesta sin darle a Administración/Usuarios permiso para *iniciar*
+que solo coinciden con respuestas, nunca con pedidos nuevos. Deja pasar la respuesta sin darle a Administración/Usuarios permiso para *iniciar*
 tráfico hacia Sistemas (verificado: `ping` de PC-ADM1 a PC-SIS1 sigue bloqueado, como corresponde).
 
 ```
@@ -934,3 +921,138 @@ ICMP); Sistemas accede al WEB-SERVER por los 5 servicios y a las redes de Admini
 (ida y vuelta); Administración no puede iniciar tráfico hacia Sistemas (verificado). El permiso SSH
 de Sistemas quedó configurado y confirmado por `show access-lists`, sin prueba funcional por la
 limitación del Server-PT (ver nota de alcance al inicio de la fase). **Fase 4 completa.**
+
+---
+
+## Instructivo Fase 5 — Análisis de dispositivos de seguridad adicionales
+
+**Objetivo de la fase** (`PLAN_FASES.md`): responder la consigna 5 por escrito. No se configura nada
+en `RESOLUCION.pkt`.
+
+El análisis completo está en **`ANALISIS_SEGURIDAD.md`** y es el mismo texto de la sección 5 del
+informe. Propone dos dispositivos del material de la cátedra:
+
+| Dispositivo | Ubicación | Límite que cubre |
+|---|---|---|
+| IDS/IPS | En línea entre el router del firewall (DMZ) y SW-DMZ | Las ACLs no inspeccionan contenido |
+| Firewall stateful | Equipo dedicado entre el Router ISP y la red (outside, DMZ y LAN) | Las ACLs no tienen estado |
+
+**Fase 5 completa.**
+
+---
+
+## Instructivo Fase 6 — Pruebas, informe y entrega
+
+**Objetivo de la fase** (`PLAN_FASES.md`): juntar la evidencia que pide la entrega (*"capturas que
+permitan comprobar el funcionamiento de las políticas de seguridad implementadas, incluyendo
+ejemplos de accesos permitidos y bloqueados"*), armar el informe PDF y entregar.
+**Estado al cierre:** informe PDF + `RESOLUCION.pkt` comprimidos en `TP1_SSI_TiseraAgustin.zip` y
+enviados.
+
+- [x] Tarea 1 — Preparar archivos y carpeta de capturas
+- [x] Tarea 2 — Batería de pruebas con capturas (15 pruebas)
+- [x] Tarea 3 — Capturas del router y generales
+- [x] Tarea 4 — Armar el informe
+- [ ] Tarea 5 — Cierre del `.pkt` y envío
+
+### Tarea 1 — Preparar archivos y carpeta de capturas
+
+- **Archivo para descargar:** `descarga.txt` en la carpeta FTP del WEB-SERVER. **Ojo:** el Text
+  Editor del server guarda en el disco general, no en la carpeta FTP, así que `dir` no lo ve. Hay
+  que crearlo en una PC (Desktop → Text Editor → Save) y subirlo por FTP (`put descarga.txt`)
+  desde una PC con permiso, por ejemplo PC-SIS1. Confirmalo en WEB-SERVER → Services → FTP.
+- **Archivo para subir:** en PC-EXT sirve cualquier archivo que exista en la PC. En el TP se subió
+  el mismo `descarga.txt`.
+- **Carpeta `capturas/`** dentro del proyecto. Cada captura se nombra con el número de prueba
+  adelante (`P01_adm_https_ok.png`, `P03_adm_http_bloqueado.png`, …).
+- **Cómo capturar:** `Win + Shift + S` → recuadro sobre la ventana del equipo → pegar en Paint y
+  guardar como `.png`.
+
+**Reglas para todas las pruebas de FTP:**
+- Usuario `externo` / clave `externo123` (creado en Fase 3, Tarea 7). Lo que decide si alguien
+  entra por FTP es la **ACL del router**, no el usuario.
+- Apenas entrás, escribí `passive` y fijate que diga `passive mode Off`. En modo pasivo el archivo
+  viaja por un puerto que la ACL no permite: el login entra pero `dir`, `get` o `put` se cuelgan.
+
+### Tarea 2 — Batería de pruebas con capturas
+
+| # | Prueba | Desde | Comando / pasos | Esperado | Archivo |
+|---|---|---|---|---|---|
+| 1 | HTTPS | PC-ADM1 | Web Browser → `https://192.168.40.10` | Carga | `P01_adm_https_ok.png` |
+| 2 | FTP (descarga) | PC-ADM1 | `ftp 192.168.40.10`, login, `passive`, `dir`, `get descarga.txt` | `Transfer complete` | `P02_adm_ftp_ok.png` |
+| 3 | HTTP | PC-ADM1 | Web Browser → `http://192.168.40.10` | *Request Timeout* | `P03_adm_http_bloqueado.png` |
+| 4 | HTTPS | PC-USR1 | Web Browser → `https://192.168.40.10` | Carga | `P04_usr_https_ok.png` |
+| 5 | HTTP | PC-USR1 | Web Browser → `http://192.168.40.10` | *Request Timeout* | `P05_usr_http_bloqueado.png` |
+| 6 | FTP | PC-USR1 | `ftp 192.168.40.10` | *Timed out*, ni pide usuario | `P06_usr_ftp_bloqueado.png` |
+| 7 | HTTPS + HTTP | PC-SIS1 | Web Browser → `https://` y `http://192.168.40.10` | Cargan las dos | `P07.1_…` y `P07.2_…` |
+| 8 | FTP | PC-SIS1 | `ftp 192.168.40.10`, login, `passive`, `dir`, `get descarga.txt` | `Transfer complete` | `P08_sis_ftp_ok.png` |
+| 9 | ICMP al server | PC-SIS1 | `ping 192.168.40.10` | Responde | `P09_sis_ping_server_ok.png` |
+| 10 | Red Admin | PC-SIS1 | `ping 192.168.10.10` | Responde | `P10_sis_ping_adm_ok.png` |
+| 11 | Red Usuarios | PC-SIS1 | `ping 192.168.30.10` | Responde | `P11_sis_ping_usr_ok.png` |
+| 12 | Admin → Sistemas | PC-ADM1 | `ping 192.168.20.10` | *Destination host unreachable* | `P12_adm_ping_sis_bloqueado.png` |
+| 13 | HTTPS publicado | PC-EXT | Web Browser → `https://200.10.10.2` | Carga | `P13_ext_https_ok.png` |
+| 14 | FTP (subida) | PC-EXT | `ftp 200.10.10.2`, login, `passive`, `put descarga.txt` | `Transfer complete` | `P14_ext_ftp_subida_ok.png` |
+| 15 | HTTP publicado | PC-EXT | Web Browser → `http://200.10.10.2` | *Request Timeout* | `P15_ext_http_bloqueado.png` |
+
+- En los pings de Sistemas, el primer paquete puede dar *Request timed out*: los equipos todavía se
+  están buscando en la red (ARP). Es normal.
+- SSH de Sistemas no tiene prueba funcional: el Server-PT no ofrece SSH. Se demuestra con la regla
+  `eq 22` en la captura de `show access-lists` (Tarea 3).
+- **Si desde PC-EXT el FTP se cuelga aun en modo activo:** revisá que el NAT sea uno a uno (Fase 3,
+  Tarea 5). Con el NAT por puerto pasa exactamente eso.
+
+### Tarea 3 — Capturas del router y generales
+
+Después de todas las pruebas, en la CLI de **R-PERIMETRO**, en modo `#`. Para que la captura salga
+prolija, apretá Enter varias veces antes del comando: en el router no hay comando para limpiar la
+pantalla. **No escribas `cls`:** el router lo busca como nombre de equipo y queda trabado unos
+segundos (`Translating "cls"...`); se corta con `Ctrl + Shift + 6`.
+
+| # | Qué | Comando / cómo | Archivo |
+|---|---|---|---|
+| R-1 | ACLs con contadores | `show access-lists` (las 4 ACLs con `(N matches)` cargados) | `R1_show_access_lists.png` |
+| R-2 | Traducciones NAT | `show ip nat translations` (la estática + las sesiones de PC-EXT) | `R2_show_ip_nat.png` |
+| C-A | Topología | Lienzo completo de Packet Tracer | `CA_topología.png` |
+| C-B | Interfaces del router | `show ip interface brief` en R-PERIMETRO | `CB_show_ip_int_brief.png` |
+
+### Tarea 4 — Armar el informe
+
+El informe se armó como **documento de Claude** (visor de artefactos) y se exporta a PDF desde ahí
+(nombre del documento → **Export** → PDF).
+
+**Estructura:**
+1. Portada (UTN FRRO, materia, alumno, docente, fecha) + índice.
+2. Topología (consigna 1) + aclaraciones: Router 4331 en lugar de la ASA y PC-EXT de prueba.
+3. Direccionamiento IP (consigna 2): tabla completa, incluidos los switches, + captura C-B.
+4. Comunicación entre VLANs (consigna 3).
+5. Políticas de seguridad (consigna 4): matriz, implementación (incluye por qué la ACL no distingue
+   descargar de subir por FTP), R-1 y R-2, las 15 pruebas y la limitación de SSH.
+6. Análisis de dispositivos adicionales (consigna 5): el contenido de `ANALISIS_SEGURIDAD.md`.
+
+**Lo que hubo que ajustar para que el PDF exportado saliera igual que el documento:**
+- **Tope de imágenes:** la exportación incluye como máximo **16 imágenes**; las demás salen como un
+  recuadro gris. Por eso se juntaron capturas: la prueba 7 (HTTPS y HTTP lado a lado), las pruebas
+  9-10-11 (usan la captura de la 11, que muestra los tres pings) y R-1 + R-2 en una sola imagen.
+- **Tamaño de cada imagen:** todas con el mismo ancho (el de la columna) y recortadas para sacar
+  espacio vacío. El tamaño y el recorte quedan guardados en el documento, así que la exportación
+  sale igual a lo que se ve.
+- **Capturas de FTP condensadas** (pruebas 2, 8 y 14): se recortó el listado de 35 archivos del
+  servidor, marcado con una franja gris. Siguen visibles el login, el comando y el `Transfer
+  complete`.
+- **Título de cada prueba debajo de su captura**, como epígrafe: así no queda un título suelto al
+  pie de una página con la imagen en la siguiente.
+- **La sección 1 empieza en página nueva:** el documento no tiene salto de página, así que hay unas
+  líneas con un espacio invisible después del índice. No hay que borrarlas.
+- El encabezado con el título y el "Page X of Y" los agrega la exportación; no se pueden quitar
+  desde el documento.
+
+### Tarea 5 — Cierre del `.pkt` y envío
+
+1. `write memory` en R-PERIMETRO, Router ISP, SW-LAN y SW-DMZ. Los usuarios FTP del server se
+   guardan con el `.pkt`, no necesitan `write memory`.
+2. Guardar `RESOLUCION.pkt` (`Ctrl + S`), cerrarlo, volver a abrirlo y repetir una prueba rápida.
+3. Exportar el informe a PDF y revisar que se vean las 16 imágenes.
+4. Comprimir **solo** el PDF y `RESOLUCION.pkt` en `TP1_SSI_TiseraAgustin.zip` (clic derecho →
+   Comprimir en archivo ZIP).
+5. Enviar a `lancionimarianoutn@gmail.com`, asunto `TP1_SSI_TiseraAgustin`, con el `.zip` adjunto,
+   **antes del 02/10/2026**.
