@@ -44,24 +44,23 @@ la [aclaración al pie](#aclaración-por-qué-router-4331-y-no-asa-5505).)*
 5. Analizar la topología y proponer dispositivos de seguridad adicionales (justificado).
 
 **Entrega:** informe PDF (con capturas de accesos permitidos/bloqueados) + `RESOLUCION.pkt`,
-comprimidos en `TP1_SSI_TiseraAgustin.zip`.
+comprimidos en un `.zip`.
 
 ## Cómo está organizado el desarrollo
 El trabajo se hizo en **6 fases**. El plan está en **[`PLAN_FASES.md`](PLAN_FASES.md)** y el paso
 a paso (GUI + CLI) de todas las fases en **[`INSTRUCTIVO.md`](INSTRUCTIVO.md)**.
 
-1. ✅ **Fase 1** — Topología física + direccionamiento (consignas 1 y 2).
-2. ✅ **Fase 2** — Migración a Router 4331 + inter-VLAN (consigna 3).
-3. ✅ **Fase 3** — Salida a Internet + publicación de la DMZ por NAT.
-4. ✅ **Fase 4** — ACLs con mínimo privilegio (consigna 4).
-5. ✅ **Fase 5** — Análisis de dispositivos de seguridad adicionales (consigna 5): IDS/IPS y
+1. **Fase 1** — Topología física + direccionamiento (consignas 1 y 2).
+2. **Fase 2** — Migración a Router 4331 + inter-VLAN (consigna 3).
+3. **Fase 3** — Salida a Internet + publicación de la DMZ por NAT.
+4. **Fase 4** — ACLs con mínimo privilegio (consigna 4).
+5. **Fase 5** — Análisis de dispositivos de seguridad adicionales (consigna 5): IDS/IPS y
    firewall stateful, en `ANALISIS_SEGURIDAD.md`.
-6. ✅ **Fase 6** — Pruebas con capturas, informe PDF y entrega.
+6. **Fase 6** — Pruebas con capturas, informe PDF y entrega.
 
 ## Archivos del repositorio
 | Archivo | Qué es |
 |---|---|
-| `CONSIGNA.pdf` | Consigna original de la cátedra. |
 | `PLAN_FASES.md` | Plan maestro: fases, inventario, direccionamiento, matriz de ACLs, riesgos. |
 | `INSTRUCTIVO.md` | Instructivo único, fase por fase (Fase 1 a 6): configuración, pruebas, informe y entrega. |
 | `ANALISIS_SEGURIDAD.md` | Análisis de la consigna 5 (dispositivos de seguridad adicionales). |
